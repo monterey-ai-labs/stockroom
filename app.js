@@ -1,3 +1,4 @@
+import { cached } from './preview.js'
 import { prepare, simulate, forward } from './engine.js'
 import { pct, stamp } from './chart.js'
 import { screens } from './screens.js'
@@ -93,6 +94,9 @@ function sidebar() {
     $('screen-list').append(btn)
   }
 }
+let previewYears = 0
+let loading = false
+
 function choose(item) {
   selected = item
   rule.value = item.rule
@@ -106,6 +110,8 @@ function choose(item) {
     $('results').hidden = true
     message()
     if (!rule.value) rule.focus()
+    else if (!db && screens.includes(selected))
+      draw(cached[screens.indexOf(selected)][previewYears])
   }
 }
 function dirty() {
@@ -232,11 +238,13 @@ function backtest() {
   }
 }
 
-function draw() {
-  if (!run || $('results').hidden) return
+function draw(result = run) {
+  if (!result || (db && $('results').hidden)) return
   const { show, periods, safe, table } = StockChart
-  const rows = [[1, 1], ...run.path.map((p) => [p.nav, p.baseline])]
-  const list = Array.from(new Set([selected, ...screens, ...custom])).filter((s) => s.rule)
+  const rows = [[1, 1], ...result.path.map((p) => [p.nav, p.baseline])]
+  const list = Array.from(new Set([selected, ...screens, ...(db ? custom : [])])).filter(
+    (s) => s.rule,
+  )
   const choices = [...document.querySelectorAll('[data-years]')].filter((b) => !b.disabled)
   const periodsAvailable = choices.map((b) => [
     b.dataset.years,
@@ -244,23 +252,25 @@ function draw() {
       ? 'All years'
       : b.dataset.years + ' year' + (b.dataset.years === '1' ? '' : 's'),
   ])
-  const span = choices.find((b) => b.classList.contains('active'))?.dataset.years ?? 'custom'
+  const span = !db
+    ? String(previewYears)
+    : (choices.find((b) => b.classList.contains('active'))?.dataset.years ?? 'custom')
   if (span === 'custom') periodsAvailable.push(['custom', 'Custom'])
   const about =
     '<p>' +
-    safe(executed) +
+    safe(db ? executed : selected.rule) +
     '</p><p>' +
     safe(
       selected.thesis || 'Every matching stock gets an equal share of the portfolio each quarter.',
     ) +
     '</p><p>' +
-    run.unique +
+    result.unique +
     ' distinct matches. ' +
-    run.unresolved +
+    result.unresolved +
     ' missing exits, each assigned ' +
     Math.round(100 * settings.missing) +
     '%. ' +
-    run.unfilled +
+    result.unfilled +
     ' unfilled entries stayed in cash.</p>'
   show({
     idea: list.indexOf(selected),
@@ -274,10 +284,10 @@ function draw() {
     sub: selected.summary || 'Equal weights, updated every quarter.',
     labels: ['Matching stocks', benchmark()],
     rows,
-    dates: [run.path[0].start, ...run.path.map((p) => p.end)],
+    dates: [result.path[0].start, ...result.path.map((p) => p.end)],
     freq: 4,
     note:
-      (run.unique < 10 ? 'Only ' + run.unique + ' distinct matches. ' : '') +
+      (result.unique < 10 ? 'Only ' + result.unique + ' distinct matches. ' : '') +
       (selected === screens[1] && !uploadName ? 'Only nine profiles available. ' : '') +
       'Price returns exclude dividends. ' +
       (settings.bps / 100).toFixed(2) +
@@ -287,7 +297,7 @@ function draw() {
         'Edit screen',
         () => {
           StockChart.tools()
-          rule.focus()
+          if (db) rule.focus()
           highlight()
         },
       ],
@@ -718,6 +728,14 @@ function exportData() {
     ])
 }
 async function load(file) {
+  if (loading) return
+  loading = true
+  const pending = !db
+  const areas = all('#tools > header, #tools > .workspace')
+  if (pending) {
+    for (const el of areas) el.inert = true
+    $('tools').querySelector('summary').textContent = 'Loading company data…'
+  }
   const btn = document.querySelector('[data-action=run]')
   btn.disabled = true
   $('run-label').textContent = 'Loading…'
@@ -730,7 +748,7 @@ async function load(file) {
     const next = prepare(await new Response(stream).json())
     db = next
     uploadName = file?.name
-    settings.first = 0
+    settings.first = pending && previewYears ? db.periods.length - previewYears * 4 : 0
     settings.last = db.periods.length - 1
     $('universe').textContent = file ? 'Local file' : 'U.S. equities'
     $('universe-details').textContent =
@@ -746,6 +764,12 @@ async function load(file) {
     else choose(screens.includes(selected) || custom.includes(selected) ? selected : screens[0])
   } catch (e) {
     message('Could not load data. ' + e.message)
+  }
+  loading = false
+  if (pending) {
+    for (const el of areas) el.inert = false
+    $('tools').querySelector('summary').textContent = 'Stock screener, holdings and data'
+    highlight()
   }
   btn.disabled = !db
   $('run-label').textContent = 'Run backtest'
@@ -781,6 +805,11 @@ const actions = {
 for (const btn of all('[data-action]')) btn.onclick = actions[btn.dataset.action]
 for (const btn of all('[data-years]'))
   btn.onclick = () => {
+    if (!db) {
+      previewYears = Number(btn.dataset.years)
+      draw(cached[screens.indexOf(selected)][previewYears])
+      return
+    }
     const n = +btn.dataset.years * 4
     settings.first = n ? db.periods.length - n : 0
     settings.last = db.periods.length - 1
@@ -794,6 +823,8 @@ for (const btn of all('[data-tab]'))
 window.addEventListener('resize', () => {
   highlight()
 })
-$('tools').addEventListener('toggle', highlight)
+$('tools').addEventListener('toggle', () => {
+  highlight()
+  if ($('tools').open && !db) load()
+})
 choose(selected)
-load()
