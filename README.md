@@ -1,6 +1,6 @@
-# Stockroom
+# Cash after a fall
 
-What happened to profitable companies that kept funding research when sales fell? Change a rule and see which stocks qualified each quarter, what happened next and how much of the answer depends on missing data. Try the built-in U.S. sample or open your own data locally.
+What happened to stocks that dropped more than 10% while the business kept building cash? Compare them with the broader sample or edit the rule and run your own test.
 
 **[View this project on OpenToken](https://opentoken2.vercel.app/p/stockroom)**
 
