@@ -11,6 +11,9 @@
     />
   </head>
   <body>
+ <div id="snapshot">Loading the backtest…</div>
+ <script src="./card.js"></script>
+ <details id="tools"><summary>Stock screener, holdings and data</summary>
     <header>
       <div class="bar">
         <div class="brand">
@@ -93,10 +96,6 @@
               </div>
             </div>
             <div class="metrics" id="metrics"></div>
-            <div id="chart">
-              <svg id="plot" role="img" aria-label="Cumulative price returns by quarter"></svg>
-              <div id="tooltip" hidden></div>
-            </div>
             <div class="legend">
               <span><b></b>Screen <strong id="screen-total"></strong></span>
               <span
@@ -122,7 +121,8 @@
         </div>
       </main>
     </div>
-    <dialog id="dialog">
+    </details>
+<dialog id="dialog">
       <div class="modal-head">
         <h2 id="modal-title"></h2>
         <button data-action="close" aria-label="Close"><i data-icon="close"></i></button>

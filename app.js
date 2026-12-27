@@ -1,5 +1,5 @@
 import { prepare, simulate, forward } from './engine.js'
-import { chart, pct, stamp } from './chart.js'
+import { pct, stamp } from './chart.js'
 import { screens } from './screens.js'
 import { icon } from './icons.js'
 
@@ -13,7 +13,8 @@ const escape = (v) =>
     .replaceAll('"', '&quot;')
 const number = (n) => n.toLocaleString('en-US')
 const ratio = (n) => (n * 100).toFixed(1) + '%'
-const signed = (n) => '<span class="' + (n >= 0 ? 'positive' : 'negative') + '">' + pct(n) + '</span>'
+const signed = (n) =>
+  '<span class="' + (n >= 0 ? 'positive' : 'negative') + '">' + pct(n) + '</span>'
 const rule = $('rule')
 const dialog = $('dialog')
 const storage = 'stockroom-saved-v1'
@@ -85,7 +86,9 @@ function sidebar() {
     btn.classList.toggle('active', item === selected)
     btn.onclick = () => {
       choose(item)
-      $('screen-list').querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      $('screen-list')
+        .querySelector('.active')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
     $('screen-list').append(btn)
   }
@@ -160,10 +163,16 @@ function backtest() {
     const quality = $('quality')
     quality.classList.toggle('warn', uncovered || run.unique < 10)
     const profile = run.used.some((i) =>
-      ['ceo', 'ceo_age_at_founding', 'ceo_gender', 'employees', 'founder_ceo'].includes(db.columns[i]),
+      ['ceo', 'ceo_age_at_founding', 'ceo_gender', 'employees', 'founder_ceo'].includes(
+        db.columns[i],
+      ),
     )
     const caution =
-      profile && !uploadName ? 'Only nine profiles in this sample. ' : uncovered ? 'Sparse data. ' : ''
+      profile && !uploadName
+        ? 'Only nine profiles in this sample. '
+        : uncovered
+          ? 'Sparse data. '
+          : ''
     quality.innerHTML =
       icon('info', 15) +
       '<span>' +
@@ -186,7 +195,9 @@ function backtest() {
       ['Max drawdown', pct(run.drawdown)],
       ['Avg. matches', run.average.toFixed(1)],
     ]
-      .map(([name, value]) => '<div class="metric">' + name + '<strong>' + value + '</strong></div>')
+      .map(
+        ([name, value]) => '<div class="metric">' + name + '<strong>' + value + '</strong></div>',
+      )
       .join('')
     $('bench-name').textContent = benchmark()
     $('screen-total').textContent = pct(run.total)
@@ -206,7 +217,9 @@ function backtest() {
         'No matches in this range. The screen stays in cash. Check field coverage or relax a condition.',
       )
     else if (run.unique < 10 || (profile && !uploadName))
-      message('Only ' + run.unique + ' distinct matches. This sample is too small to draw a conclusion.')
+      message(
+        'Only ' + run.unique + ' distinct matches. This sample is too small to draw a conclusion.',
+      )
     else if (uncovered)
       message(
         'Under 20% of observations have all these fields. Missing filings can heavily bias this result.',
@@ -220,7 +233,68 @@ function backtest() {
 }
 
 function draw() {
-  if (run && !$('results').hidden) chart(run.path, inspect)
+  if (!run || $('results').hidden) return
+  const { show, periods, safe, table } = StockChart
+  const rows = [[1, 1], ...run.path.map((p) => [p.nav, p.baseline])]
+  const list = Array.from(new Set([selected, ...screens, ...custom])).filter((s) => s.rule)
+  const choices = [...document.querySelectorAll('[data-years]')].filter((b) => !b.disabled)
+  const periodsAvailable = choices.map((b) => [
+    b.dataset.years,
+    b.dataset.years === '0'
+      ? 'All years'
+      : b.dataset.years + ' year' + (b.dataset.years === '1' ? '' : 's'),
+  ])
+  const span = choices.find((b) => b.classList.contains('active'))?.dataset.years ?? 'custom'
+  if (span === 'custom') periodsAvailable.push(['custom', 'Custom'])
+  const about =
+    '<p>' +
+    safe(executed) +
+    '</p><p>' +
+    safe(
+      selected.thesis || 'Every matching stock gets an equal share of the portfolio each quarter.',
+    ) +
+    '</p><p>' +
+    run.unique +
+    ' distinct matches. ' +
+    run.unresolved +
+    ' missing exits, each assigned ' +
+    Math.round(100 * settings.missing) +
+    '%. ' +
+    run.unfilled +
+    ' unfilled entries stayed in cash.</p>'
+  show({
+    idea: list.indexOf(selected),
+    ideas: list.map((s, i) => [i, s.title]),
+    choose: (i) => choose(list[+i]),
+    period: span,
+    periods: periodsAvailable,
+    setPeriod: (v) => {
+      if (v !== 'custom') document.querySelector('[data-years="' + v + '"]').click()
+    },
+    sub: selected.summary || 'Equal weights, updated every quarter.',
+    labels: ['Matching stocks', benchmark()],
+    rows,
+    dates: [run.path[0].start, ...run.path.map((p) => p.end)],
+    freq: 4,
+    note:
+      (run.unique < 10 ? 'Only ' + run.unique + ' distinct matches. ' : '') +
+      (selected === screens[1] && !uploadName ? 'Only nine profiles available. ' : '') +
+      'Price returns exclude dividends. ' +
+      (settings.bps / 100).toFixed(2) +
+      '% per trade. Some prices are missing.',
+    actions: [
+      [
+        'Edit screen',
+        () => {
+          StockChart.tools()
+          rule.focus()
+          highlight()
+        },
+      ],
+      ['Win rates', periods(rows, 4, benchmark().toLowerCase())],
+      ['How it works', about],
+    ],
+  })
 }
 const table = (head, rows) =>
   '<div class="table-wrap"><table><thead><tr>' +
@@ -285,7 +359,9 @@ function details() {
       }
   } else if (tab === 'quarters') {
     box.innerHTML =
-      note('Select a start date to see the securities that matched. An empty quarter stays in cash.') +
+      note(
+        'Select a start date to see the securities that matched. An empty quarter stays in cash.',
+      ) +
       table(
         ['Start', 'Matches', 'Screen', benchmark(), 'No entry', 'No exit'],
         run.path
@@ -304,7 +380,9 @@ function details() {
     const p = run.path[quarter]
     const labels = ['name', 'ticker', 'id']
     const fields = run.used.filter((i) => !labels.includes(db.columns[i]))
-    const rows = [...p.matched].sort((a, b) => (b[db.idx.market_cap] || 0) - (a[db.idx.market_cap] || 0))
+    const rows = [...p.matched].sort(
+      (a, b) => (b[db.idx.market_cap] || 0) - (a[db.idx.market_cap] || 0),
+    )
     box.innerHTML =
       '<select id="quarter" aria-label="Start quarter">' +
       run.path
@@ -626,7 +704,16 @@ function exportData() {
     download('holding-periods.csv', [
       ['months', 'start', 'end', 'matches', 'return', 'benchmark', 'unknown_exits', 'unfilled'],
       ...run.holds.flatMap((h) =>
-        h.tests.map((t) => [h.n * 3, t.start, t.end, t.count, t.ret, t.ref, t.unresolved, t.unfilled]),
+        h.tests.map((t) => [
+          h.n * 3,
+          t.start,
+          t.end,
+          t.count,
+          t.ret,
+          t.ref,
+          t.unresolved,
+          t.unfilled,
+        ]),
       ),
     ])
 }
@@ -706,7 +793,7 @@ for (const btn of all('[data-tab]'))
   }
 window.addEventListener('resize', () => {
   highlight()
-  draw()
 })
+$('tools').addEventListener('toggle', highlight)
 choose(selected)
 load()
